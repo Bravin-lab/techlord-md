@@ -15,7 +15,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 export default async function genCookiesCommand(sock, message, args) {
     const jid = message.key.remoteJid;
-    const sender = message.key.participant || jid;
+    const isGroup = jid.endsWith('@g.us');
+    const sender = isGroup ? message.key.participant : jid;
 
     // Owner check
     if (!isOwner(sender)) {
@@ -65,10 +66,21 @@ Then try again.`
         }
 
         const page = await browser.newPage();
-        page.setDefaultTimeout(60000);
+        page.setDefaultTimeout(90000);
 
-        console.log('[GENCOOKIES] Navigating to YouTube...');
-        await page.goto('https://www.youtube.com', { waitUntil: 'networkidle2' });
+        console.log('[GENCOOKIES] Navigating to Google login...');
+        try {
+            await page.goto('https://accounts.google.com/signin', { 
+                waitUntil: 'domcontentloaded',
+                timeout: 90000 
+            });
+        } catch (err) {
+            console.log('[GENCOOKIES] Google direct nav failed, trying YouTube...');
+            await page.goto('https://www.youtube.com/signin', { 
+                waitUntil: 'domcontentloaded',
+                timeout: 90000 
+            });
+        }
 
         // Check if already logged in
         const loggedIn = await page.evaluate(() => {
@@ -98,14 +110,21 @@ Then try again.`
             await page.click('#passwordNext, button:not([disabled])');
 
             try {
-                await page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 30000 });
+                await page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 });
             } catch (e) {
                 console.warn('[GENCOOKIES] Navigation timed out, but may still be logged in...');
             }
         }
 
         console.log('[GENCOOKIES] Navigating back to YouTube...');
-        await page.goto('https://www.youtube.com', { waitUntil: 'networkidle2' });
+        try {
+            await page.goto('https://www.youtube.com', { 
+                waitUntil: 'domcontentloaded',
+                timeout: 90000 
+            });
+        } catch (err) {
+            console.warn('[GENCOOKIES] YouTube nav failed, but continuing anyway...');
+        }
 
         console.log('[GENCOOKIES] Extracting cookies...');
         const cookies = await page.cookies();
