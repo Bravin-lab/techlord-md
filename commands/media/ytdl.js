@@ -1,14 +1,13 @@
 // ─── commands/media/ytdl.js ───────────────────────────────────────────────────
 import { YouTube } from 'youtube-sr';
 import ytDl from 'yt-dlp-exec';
-import axios from 'axios';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
 
 /**
  * Searches and downloads audio (MP3) from YouTube.
- * Uses yt-dlp-exec with a high-reliability API fallback.
+ * Uses yt-dlp-exec only (VPS-safe, no external API dependency).
  * @param {import('@whiskeysockets/baileys').WASocket} sock 
  * @param {import('@whiskeysockets/baileys').proto.IWebMessageInfo} message 
  * @param {string[]} args 
@@ -33,37 +32,18 @@ export async function playCommand(sock, message, args) {
 
         const tempFile = path.join(os.tmpdir(), `ytdl_${Date.now()}.mp3`);
 
-        try {
-            // Primary Attempt: yt-dlp-exec
-            await ytDl(video.url, {
-                output: tempFile,
-                format: 'bestaudio',
-                extractAudio: true,
-                audioFormat: 'mp3',
-                noCheckCertificates: true,
-                noWarnings: true,
-                addHeader: ['referer:youtube.com', 'user-agent:Mozilla/5.0'],
-            });
-        } catch (dlpErr) {
-            console.warn('[YTDL DLP ERROR] Falling back to API...', dlpErr.message);
-
-            // Secondary Attempt: Public Download API (High Reliability in 2026)
-            // Using a community-standard stable API for WhatsApp bots
-            const apiUrl = `https://api.vytky.workers.dev/api/v1/download?url=${encodeURIComponent(video.url)}`;
-            const response = await axios.get(apiUrl);
-            const downloadUrl = response.data?.data?.audio || response.data?.url;
-
-            if (!downloadUrl) throw new Error('Download failed via all methods.');
-
-            const writer = fs.createWriteStream(tempFile);
-            const downloadResponse = await axios.get(downloadUrl, { responseType: 'stream' });
-            downloadResponse.data.pipe(writer);
-
-            await new Promise((resolve, reject) => {
-                writer.on('finish', resolve);
-                writer.on('error', reject);
-            });
-        }
+        // Prefer native audio container to avoid ffmpeg dependency on VPS.
+        await ytDl(video.url, {
+            output: tempFile,
+            format: 'bestaudio[ext=m4a]/bestaudio/best',
+            noCheckCertificates: true,
+            noWarnings: true,
+            addHeader: ['referer:youtube.com', 'user-agent:Mozilla/5.0'],
+            preferFreeFormats: true,
+            retries: 3,
+            fragmentRetries: 3,
+            forceIpv4: true,
+        });
 
         // Send audio
         await sock.sendMessage(jid, {
@@ -105,32 +85,16 @@ export async function videoCommand(sock, message, args) {
 
         const tempFile = path.join(os.tmpdir(), `ytdl_${Date.now()}.mp4`);
 
-        try {
-            // Primary Attempt: yt-dlp-exec
-            await ytDl(video.url, {
-                output: tempFile,
-                format: 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
-                noCheckCertificates: true,
-                noWarnings: true,
-            });
-        } catch (dlpErr) {
-            console.warn('[YTDL VIDEO DLP ERROR] Falling back to API...', dlpErr.message);
-
-            const apiUrl = `https://api.vytky.workers.dev/api/v1/download?url=${encodeURIComponent(video.url)}`;
-            const response = await axios.get(apiUrl);
-            const downloadUrl = response.data?.data?.video || response.data?.url;
-
-            if (!downloadUrl) throw new Error('Video download failed via all methods.');
-
-            const writer = fs.createWriteStream(tempFile);
-            const downloadResponse = await axios.get(downloadUrl, { responseType: 'stream' });
-            downloadResponse.data.pipe(writer);
-
-            await new Promise((resolve, reject) => {
-                writer.on('finish', resolve);
-                writer.on('error', reject);
-            });
-        }
+        // Prefer a single MP4 stream to avoid ffmpeg merge requirements on VPS.
+        await ytDl(video.url, {
+            output: tempFile,
+            format: 'best[ext=mp4]/best',
+            noCheckCertificates: true,
+            noWarnings: true,
+            retries: 3,
+            fragmentRetries: 3,
+            forceIpv4: true,
+        });
 
         await sock.sendMessage(jid, {
             video: { url: tempFile },
