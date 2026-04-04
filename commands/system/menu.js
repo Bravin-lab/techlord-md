@@ -78,8 +78,7 @@ export default async function menuCommand(sock, message) {
 ───────────────────────
 │ ▻ ${config.prefix}weather / .time
 │ ▻ ${config.prefix}calculate / .poll
-│ ▻ ${config.prefix}reminder
-
+│ ▻ ${config.prefix}reminder│ ▻ ${config.prefix}gencookies (owner)
 ───────────────────────
 ⚡ *System Status:* Responsive
 📊 *Powered by TechLords Network*

@@ -30,10 +30,11 @@ export async function playCommand(sock, message, args) {
             text: `⬇️ Downloading audio: *${video.title}*\n⏱️ Duration: ${video.durationFormatted}\n_Please wait..._`
         });
 
-        const tempFile = path.join(os.tmpdir(), `ytdl_${Date.now()}.mp3`);
+        const tempFile = path.join(os.tmpdir(), `ytdl_${Date.now()}.m4a`);
+        const cookieFile = process.env.YTDLP_COOKIES_FILE?.trim();
 
         // Prefer native audio container to avoid ffmpeg dependency on VPS.
-        await ytDl(video.url, {
+        const ytDlpOptions = {
             output: tempFile,
             format: 'bestaudio[ext=m4a]/bestaudio/best',
             noCheckCertificates: true,
@@ -43,7 +44,13 @@ export async function playCommand(sock, message, args) {
             retries: 3,
             fragmentRetries: 3,
             forceIpv4: true,
-        });
+        };
+
+        if (cookieFile && fs.existsSync(cookieFile)) {
+            ytDlpOptions.cookies = cookieFile;
+        }
+
+        await ytDl(video.url, ytDlpOptions);
 
         // Send audio
         await sock.sendMessage(jid, {
@@ -84,9 +91,10 @@ export async function videoCommand(sock, message, args) {
         await sock.sendMessage(jid, { text: `⬇️ Downloading video: *${video.title}*` });
 
         const tempFile = path.join(os.tmpdir(), `ytdl_${Date.now()}.mp4`);
+        const cookieFile = process.env.YTDLP_COOKIES_FILE?.trim();
 
         // Prefer a single MP4 stream to avoid ffmpeg merge requirements on VPS.
-        await ytDl(video.url, {
+        const ytDlpOptions = {
             output: tempFile,
             format: 'best[ext=mp4]/best',
             noCheckCertificates: true,
@@ -94,7 +102,13 @@ export async function videoCommand(sock, message, args) {
             retries: 3,
             fragmentRetries: 3,
             forceIpv4: true,
-        });
+        };
+
+        if (cookieFile && fs.existsSync(cookieFile)) {
+            ytDlpOptions.cookies = cookieFile;
+        }
+
+        await ytDl(video.url, ytDlpOptions);
 
         await sock.sendMessage(jid, {
             video: { url: tempFile },

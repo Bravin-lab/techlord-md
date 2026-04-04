@@ -1,0 +1,172 @@
+// ─── commands/system/gencookies.js ────────────────────────────────────────────
+/**
+ * Auto-generate YouTube cookies for yt-dlp
+ * Owner-only command that uses Puppeteer to log in and extract cookies
+ */
+
+import puppeteer from 'puppeteer';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { dirname } from 'path';
+import { isOwner } from '../../lib/security.js';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+export default async function genCookiesCommand(sock, message, args) {
+    const jid = message.key.remoteJid;
+    const sender = message.key.fromMe ? message.key.participant : message.key.participant || message.key.remoteJid;
+
+    // Owner check
+    if (!isOwner(sender)) {
+        return sock.sendMessage(jid, { text: '❌ Owner-only command.' });
+    }
+
+    const email = (process.env.YOUTUBE_EMAIL || '').trim();
+    const password = (process.env.YOUTUBE_PASSWORD || '').trim();
+    const cookiePath = process.env.YTDLP_COOKIES_FILE || './cookies.txt';
+
+    if (!email || !password) {
+        return sock.sendMessage(jid, {
+            text: `❌ Missing credentials.
+
+Set in your .env:
+\`\`\`
+YOUTUBE_EMAIL=your_email@gmail.com
+YOUTUBE_PASSWORD=your_password
+YTDLP_COOKIES_FILE=${cookiePath}
+\`\`\`
+
+Then try again.`
+        });
+    }
+
+    try {
+        await sock.sendMessage(jid, { text: '⏳ Generating cookies... (this may take 30-60 seconds)' });
+
+        // Delete old cookies if they exist
+        if (fs.existsSync(cookiePath)) {
+            fs.unlinkSync(cookiePath);
+            console.log(`[GENCOOKIES] Deleted old cookies at ${cookiePath}`);
+        }
+
+        // Launch browser and login
+        console.log('[GENCOOKIES] Launching Puppeteer...');
+        let browser;
+        try {
+            browser = await puppeteer.launch({
+                headless: true,
+                args: ['--no-sandbox', '--disable-setuid-sandbox'],
+            });
+        } catch (err) {
+            // Fallback: try without sandbox args (some VPS environments)
+            browser = await puppeteer.launch({ headless: true });
+        }
+
+        const page = await browser.newPage();
+        page.setDefaultTimeout(60000);
+
+        console.log('[GENCOOKIES] Navigating to YouTube...');
+        await page.goto('https://www.youtube.com', { waitUntil: 'networkidle2' });
+
+        // Check if already logged in
+        const loggedIn = await page.evaluate(() => {
+            return !!document.querySelector('ytd-topbar-menu-button-renderer');
+        });
+
+        if (!loggedIn) {
+            console.log('[GENCOOKIES] Not logged in. Finding sign-in button...');
+            try {
+                // Look for sign in button
+                await page.click('a[href*="accounts.google"], button[aria-label*="Sign in"], a[role="button"]:has-text("Sign in")');
+                await page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 30000 });
+            } catch (e) {
+                console.warn('[GENCOOKIES] Could not find sign-in button, trying direct nav...');
+                await page.goto('https://accounts.google.com/signin', { waitUntil: 'networkidle2' });
+            }
+
+            console.log('[GENCOOKIES] Entering email...');
+            await page.waitForSelector('input[type="email"]', { timeout: 15000 });
+            await page.type('input[type="email"]', email, { delay: 50 });
+            await page.click('#identifierNext, button:not([disabled])');
+            await page.waitForTimeout(3000);
+
+            console.log('[GENCOOKIES] Entering password...');
+            await page.waitForSelector('input[type="password"]', { timeout: 15000 });
+            await page.type('input[type="password"]', password, { delay: 50 });
+            await page.click('#passwordNext, button:not([disabled])');
+
+            try {
+                await page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 30000 });
+            } catch (e) {
+                console.warn('[GENCOOKIES] Navigation timed out, but may still be logged in...');
+            }
+        }
+
+        console.log('[GENCOOKIES] Navigating back to YouTube...');
+        await page.goto('https://www.youtube.com', { waitUntil: 'networkidle2' });
+
+        console.log('[GENCOOKIES] Extracting cookies...');
+        const cookies = await page.cookies();
+
+        // Convert to Netscape format
+        const netscapeCookies = [
+            '# Netscape HTTP Cookie File',
+            '# This is a generated file!  Do not edit.',
+            '',
+            ...cookies.map(cookie => {
+                const secure = cookie.secure ? 'TRUE' : 'FALSE';
+                const expiration = cookie.expires ? Math.floor(cookie.expires) : '0';
+                return [
+                    cookie.domain,
+                    'TRUE',
+                    cookie.path,
+                    secure,
+                    expiration,
+                    cookie.name,
+                    cookie.value,
+                ].join('\t');
+            }),
+        ].join('\n');
+
+        // Ensure directory exists
+        const dir = path.dirname(cookiePath);
+        if (!fs.existsSync(dir)) {
+            fs.mkdirSync(dir, { recursive: true });
+        }
+
+        // Write cookies
+        fs.writeFileSync(cookiePath, netscapeCookies);
+        console.log(`[GENCOOKIES] Cookies saved: ${cookiePath}`);
+
+        await browser.close();
+
+        await sock.sendMessage(jid, {
+            text: `✅ Cookies generated successfully!
+
+📝 Details:
+• Total cookies: ${cookies.length}
+• Path: \`${cookiePath}\`
+• Expires: ~1 year (regenerate if .play fails)
+
+💡 The bot will use these cookies for the next .play/.video command.
+✨ YouTube blocks on VPS should now work!`
+        });
+
+    } catch (err) {
+        console.error('[GENCOOKIES ERROR]', err);
+        await sock.sendMessage(jid, {
+            text: `❌ Cookie generation failed:
+
+\`\`\`
+${err.message}
+\`\`\`
+
+Troubleshooting:
+• Check if credentials are correct
+• Gmail may require app password (not regular password)
+• Try logging in to YouTube manually first
+• Check VPS resources (Puppeteer needs ~500MB RAM)`
+        });
+    }
+}

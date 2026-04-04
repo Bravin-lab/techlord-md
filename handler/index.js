@@ -15,6 +15,7 @@ import modeCommand from '../commands/system/mode.js';
 import alwaysOnlineCommand from '../commands/system/presence.js';
 import autoviewCommand from '../commands/system/autoview.js';
 import pluginSystem from '../commands/system/plugins.js';
+import genCookiesCommand from '../commands/system/gencookies.js';
 import admin from '../commands/group/admin.js';
 import warn from '../commands/group/warn.js';
 import toggleFeature from '../commands/group/toggle.js';
@@ -90,6 +91,9 @@ export async function handleMessage(sock, message) {
                     break;
                 case 'reloadplugins':
                     await pluginSystem.reloadPluginsCommand(sock, message);
+                    break;
+                case 'gencookies':
+                    await genCookiesCommand(sock, message, args);
                     break;
 
                 // Group
