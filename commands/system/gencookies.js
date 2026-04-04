@@ -15,7 +15,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 export default async function genCookiesCommand(sock, message, args) {
     const jid = message.key.remoteJid;
-    const sender = message.key.fromMe ? message.key.participant : message.key.participant || message.key.remoteJid;
+    const sender = message.key.participant || jid;
 
     // Owner check
     if (!isOwner(sender)) {
