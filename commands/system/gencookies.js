@@ -19,6 +19,7 @@ export default async function genCookiesCommand(sock, message, args) {
 
     // Owner check
     if (!isOwner(sender)) {
+        console.log('[GENCOOKIES] Not owner. Sender:', sender, 'Owner:', process.env.OWNER_NUMBER);
         return sock.sendMessage(jid, { text: '❌ Owner-only command.' });
     }
 
