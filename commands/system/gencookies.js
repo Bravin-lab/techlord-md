@@ -175,8 +175,35 @@ Then try again.`
 
     } catch (err) {
         console.error('[GENCOOKIES ERROR]', err);
+        
+        const isNetworkError = err.message.includes('timeout') || err.message.includes('ENOTFOUND') || err.message.includes('ECONNREFUSED');
+        
         await sock.sendMessage(jid, {
-            text: `❌ Cookie generation failed:
+            text: isNetworkError ? 
+            `❌ VPS network cannot reach Google/YouTube.
+
+**Best solution:**
+1. On your **local machine**, run:
+   \`\`\`
+   npm install
+   YOUTUBE_EMAIL=your@gmail.com YOUTUBE_PASSWORD=yourpass node scripts/generate-cookies.js
+   \`\`\`
+
+2. Copy generated \`cookies.txt\` to VPS:
+   \`\`\`
+   scp cookies.txt ubuntu@your-vps:/home/ubuntu/techlord-md/
+   \`\`\`
+
+3. Ensure .env has:
+   \`\`\`
+   YTDLP_COOKIES_FILE=/home/ubuntu/techlord-md/cookies.txt
+   \`\`\`
+
+4. Restart the bot.
+
+This works better because your local IP is trusted by Google, while VPS datacenter IPs are often blocked.`
+            :
+            `❌ Cookie generation failed:
 
 \`\`\`
 ${err.message}

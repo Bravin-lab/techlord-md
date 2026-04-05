@@ -36,7 +36,7 @@ export async function playCommand(sock, message, args) {
         // Prefer native audio container to avoid ffmpeg dependency on VPS.
         const ytDlpOptions = {
             output: tempFile,
-            format: 'bestaudio[ext=m4a]/bestaudio/best',
+            format: 'bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best',
             noCheckCertificates: true,
             noWarnings: true,
             addHeader: ['referer:youtube.com', 'user-agent:Mozilla/5.0'],
@@ -63,8 +63,19 @@ export async function playCommand(sock, message, args) {
         if (fs.existsSync(tempFile)) await fs.promises.unlink(tempFile);
 
     } catch (err) {
-        console.error('[YTDL PLAY ERROR]', err);
-        await sock.sendMessage(jid, { text: `❌ Audio download failed: ${err.message}` });
+        console.error('[YTDL PLAY ERROR]', err.message);
+        const errMsg = err.message || '';
+        let userMsg = '❌ Audio download failed';
+        
+        if (errMsg.includes('Requested format is not available')) {
+            userMsg += ': Video format not available. Try a different video.';
+        } else if (errMsg.includes('Sign in to confirm')) {
+            userMsg += ': YouTube blocked. Add valid cookies.txt to VPS.';
+        } else {
+            userMsg += `: ${errMsg.split('\n')[0]}`;
+        }
+        
+        await sock.sendMessage(jid, { text: userMsg });
     }
 }
 
@@ -120,8 +131,19 @@ export async function videoCommand(sock, message, args) {
         if (fs.existsSync(tempFile)) await fs.promises.unlink(tempFile);
 
     } catch (err) {
-        console.error('[YTDL VIDEO ERROR]', err);
-        await sock.sendMessage(jid, { text: `❌ Video download failed: ${err.message}` });
+        console.error('[YTDL VIDEO ERROR]', err.message);
+        const errMsg = err.message || '';
+        let userMsg = '❌ Video download failed';
+        
+        if (errMsg.includes('Requested format is not available')) {
+            userMsg += ': Video format not available. Try a different video.';
+        } else if (errMsg.includes('Sign in to confirm')) {
+            userMsg += ': YouTube blocked. Add valid cookies.txt to VPS.';
+        } else {
+            userMsg += `: ${errMsg.split('\n')[0]}`;
+        }
+        
+        await sock.sendMessage(jid, { text: userMsg });
     }
 }
 
