@@ -30,12 +30,12 @@ export async function playCommand(sock, message, args) {
             text: `⬇️ Downloading audio: *${video.title}*\n⏱️ Duration: ${video.durationFormatted}\n_Please wait..._`
         });
 
-        const tempFile = path.join(os.tmpdir(), `ytdl_${Date.now()}.m4a`);
+        const tempFile = path.join(os.tmpdir(), `ytdl_${Date.now()}`);
         const cookieFile = process.env.YTDLP_COOKIES_FILE?.trim();
 
         // Prefer native audio container to avoid ffmpeg dependency on VPS.
         const ytDlpOptions = {
-            output: tempFile,
+            output: tempFile + '.%(ext)s',
             format: 'best',
             noCheckCertificates: true,
             noWarnings: true,
@@ -52,15 +52,23 @@ export async function playCommand(sock, message, args) {
 
         await ytDl(video.url, ytDlpOptions);
 
+        // Find the actual downloaded file (extension varies)
+        const tempDir = path.dirname(tempFile);
+        const basename = path.basename(tempFile);
+        const files = fs.readdirSync(tempDir).filter(f => f.startsWith(basename));
+        const actualFile = files.length > 0 ? path.join(tempDir, files[0]) : null;
+
+        if (!actualFile) throw new Error('Download succeeded but file not found');
+
         // Send audio
         await sock.sendMessage(jid, {
-            audio: { url: tempFile },
-            mimetype: 'audio/mp4',
+            audio: { url: actualFile },
+            mimetype: 'audio/mpeg',
             ptt: false,
         });
 
         // Cleanup
-        if (fs.existsSync(tempFile)) await fs.promises.unlink(tempFile);
+        if (fs.existsSync(actualFile)) await fs.promises.unlink(actualFile);
 
     } catch (err) {
         console.error('[YTDL PLAY ERROR]', err.message);
@@ -101,12 +109,12 @@ export async function videoCommand(sock, message, args) {
 
         await sock.sendMessage(jid, { text: `⬇️ Downloading video: *${video.title}*` });
 
-        const tempFile = path.join(os.tmpdir(), `ytdl_${Date.now()}.mp4`);
+        const tempFile = path.join(os.tmpdir(), `ytdl_${Date.now()}`);
         const cookieFile = process.env.YTDLP_COOKIES_FILE?.trim();
 
         // Prefer a single MP4 stream to avoid ffmpeg merge requirements on VPS.
         const ytDlpOptions = {
-            output: tempFile,
+            output: tempFile + '.%(ext)s',
             format: 'best',
             noCheckCertificates: true,
             noWarnings: true,
@@ -121,14 +129,22 @@ export async function videoCommand(sock, message, args) {
 
         await ytDl(video.url, ytDlpOptions);
 
+        // Find the actual downloaded file (extension varies)
+        const tempDir = path.dirname(tempFile);
+        const basename = path.basename(tempFile);
+        const files = fs.readdirSync(tempDir).filter(f => f.startsWith(basename));
+        const actualFile = files.length > 0 ? path.join(tempDir, files[0]) : null;
+
+        if (!actualFile) throw new Error('Download succeeded but file not found');
+
         await sock.sendMessage(jid, {
-            video: { url: tempFile },
+            video: { url: actualFile },
             caption: `🎥 *${video.title}*`,
             mimetype: 'video/mp4',
         });
 
         // Cleanup
-        if (fs.existsSync(tempFile)) await fs.promises.unlink(tempFile);
+        if (fs.existsSync(actualFile)) await fs.promises.unlink(actualFile);
 
     } catch (err) {
         console.error('[YTDL VIDEO ERROR]', err.message);
