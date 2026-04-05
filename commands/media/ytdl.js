@@ -36,7 +36,7 @@ export async function playCommand(sock, message, args) {
         // Prefer native audio container to avoid ffmpeg dependency on VPS.
         const ytDlpOptions = {
             output: tempFile,
-            format: 'bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best',
+            format: 'best',
             noCheckCertificates: true,
             noWarnings: true,
             addHeader: ['referer:youtube.com', 'user-agent:Mozilla/5.0'],
@@ -107,7 +107,7 @@ export async function videoCommand(sock, message, args) {
         // Prefer a single MP4 stream to avoid ffmpeg merge requirements on VPS.
         const ytDlpOptions = {
             output: tempFile,
-            format: 'best[ext=mp4]/best',
+            format: 'best',
             noCheckCertificates: true,
             noWarnings: true,
             retries: 3,
