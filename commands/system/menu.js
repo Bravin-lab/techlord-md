@@ -10,14 +10,14 @@ const SECTIONS = [
         'plugins', 'reloadplugins',
     ]],
     ['GROUP PROTECTION', [
-        'antilink <on|off>', 'antispam <on|off>', 'antidelete <on|off|owner|chat|status>',
+        'antilink <on|off>', 'antispam <on|off>', 'antidelete <option>',
         'welcome <on|off>', 'goodbye <on|off>',
     ]],
     ['ADMIN', ['kick', 'promote', 'demote', 'tagall', 'mute', 'unmute', 'warn', 'resetwarn']],
-    ['AI', ['ai <question>', 'summarize', 'translate <language> <text>', 'aiprovider <gemini|openai>']],
+    ['AI', ['ai <question>', 'summarize', 'translate <lang> <text>', 'aiprovider <gemini|openai>']],
     ['MEDIA', [
         'play <song>', 'video <name>', 'fb <url>', 'tiktok <url>', 'ig <url>',
-        'reel <fb|tiktok|ig> <url>', 'img <search>', 'sticker', 'toimg', 'vv',
+        'reel <fb|tiktok|ig> <url>', 'img <search>', 'sticker', 'toimg',
         'say <text>', 'transcribe',
     ]],
     ['FUN', ['joke', 'quiz', 'fact', 'quote', 'truth', 'dare', 'roll']],
@@ -28,11 +28,24 @@ const SECTIONS = [
 ];
 
 function buildMenuText() {
-    const header = `*${config.botName}*  v${config.botVersion}\nPrefix: ${config.prefix}\nOwner: ${config.creator}`;
-    const body = SECTIONS
-        .map(([title, commands]) => `*${title}*\n${commands.map((c) => `  ${config.prefix}${c}`).join('\n')}`)
-        .join('\n\n');
-    return `${header}\n\n${body}`;
+    const p = config.prefix;
+    const header = [
+        '┌──[ root@techlords ]',
+        '│ > access  : GRANTED',
+        `│ > system  : ONLINE v${config.botVersion}`,
+        `│ > operator: ${config.creator}`,
+        `│ > prefix  : ${p}`,
+        '└──────────────────────',
+    ].join('\n');
+
+    const body = SECTIONS.map(([title, commands]) => [
+        `┌──[ ${title} ]`,
+        ...commands.map((c) => `│ $ ${p}${c}`),
+        '└──────────────────────',
+    ].join('\n')).join('\n\n');
+
+    // Triple backticks make WhatsApp use a monospace "terminal" font
+    return '```\n' + `${header}\n\n${body}\n\n[ EOF ] connection secure_` + '\n```';
 }
 
 export default async function menuCommand(sock, message) {
