@@ -134,3 +134,24 @@ journalctl -u techlords -f    # live logs
 
 The bot makes outbound connections only, so no Nginx, open ports or SSL are needed.
 Back up `auth_info/` - it is your WhatsApp session.
+
+
+---
+
+## Anti-Delete
+
+Restores messages that someone deletes *for everyone*.
+
+| Command | Where | What it does |
+|---|---|---|
+| `.antidelete on` / `off` | group (admins) | enable for that group |
+| `.antidelete on` / `off` | private chat (owner) | enable for all private chats |
+| `.antidelete owner` | anywhere (owner) | send restored messages **privately to the owner** |
+| `.antidelete chat` | anywhere (owner) | post restored messages back **in the same chat** (default) |
+| `.antidelete status` | anywhere | show current settings |
+
+Notes:
+- Messages are cached in MongoDB for 24h, so restores keep working across restarts and deploys.
+- The bot can only restore messages it received **while running**.
+- In a group, the notice also says who deleted it when that is not the original sender (e.g. an admin).
+- Run the automated tests with `npm test`.

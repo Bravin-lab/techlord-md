@@ -35,7 +35,7 @@ export default async function menuCommand(sock, message) {
 ───────────────────────
 │ ▻ ${config.prefix}antilink <on/off>
 │ ▻ ${config.prefix}antispam <on/off>
-│ ▻ ${config.prefix}antidelete <on/off>
+│ ▻ ${config.prefix}antidelete <on/off/owner/chat/status>
 │ ▻ ${config.prefix}welcome <on/off>
 │ ▻ ${config.prefix}goodbye <on/off>
 

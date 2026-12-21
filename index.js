@@ -18,7 +18,8 @@ import connectDB from './lib/db.js';
 import { handleMessage } from './handler/index.js';
 import { getSettings } from './models/Settings.js';
 import { getGroup } from './models/Group.js';
-import { cacheMessage, getCachedMessage, removeCachedMessage } from './lib/cache.js';
+import { cacheMessage, flushPending } from './lib/cache.js';
+import { handleRevokeUpdates } from './lib/antidelete.js';
 import { handleStatusAutoView } from './lib/statusAutoview.js';
 import { initReminderCron } from './commands/utility/reminder.js';
 
@@ -40,6 +41,14 @@ process.on('uncaughtException', (err) => {
 process.on('unhandledRejection', (err) => {
     console.log(`[TECHLORDS] Unhandled Rejection: ${err.message}`);
 });
+
+// Save buffered cache entries before the process stops (systemctl restart / Ctrl+C)
+for (const sig of ['SIGTERM', 'SIGINT']) {
+    process.on(sig, async () => {
+        await flushPending();
+        process.exit(0);
+    });
+}
 
 // ── Start Bot Function ───────────────────────────────────────────────────────
 async function startBot() {
@@ -77,7 +86,7 @@ async function startBot() {
     sock.ev.on('creds.update', saveCreds);
 
     // Optional login via pairing code instead of QR.
-    if (usePairingCode && !state.creds.registered) {
+    if (usePairingCode && !state.creds.registered && !state.creds.me) {
         if (!pairingNumber) {
             console.log('[TECHLORDS] ⚠️ Pairing mode enabled but PAIRING_NUMBER is missing. Falling back to QR.');
         } else {
@@ -154,80 +163,7 @@ async function startBot() {
 
     // ── 2. Message Deletions (Anti-Delete) ──────────────────────────────────
     sock.ev.on('messages.update', async (update) => {
-        for (const { key, update: msgUpdate } of update) {
-            const protocolMsg = msgUpdate?.message?.protocolMessage;
-            const protocolType = protocolMsg?.type;
-            const hasStub = typeof msgUpdate.messageStubType === 'number';
-
-            // Revoke can arrive as null message, message stub, or protocolMessage REVOKE.
-            const isRevoke = (msgUpdate.message === null) ||
-                (hasStub && msgUpdate.messageStubType >= 20 && msgUpdate.messageStubType <= 29) ||
-                protocolType === 0;
-
-            if (isRevoke) {
-                const jid = protocolMsg?.key?.remoteJid || key.remoteJid;
-                const isGroup = jid.endsWith('@g.us');
-
-                console.log(`[ANTIDELETE DEBUG] Delete event detected in ${isGroup ? 'group' : 'DM'}: ${jid}`);
-
-                let isEnabled = false;
-                try {
-                    if (isGroup) {
-                        const groupData = await getGroup(jid);
-                        isEnabled = groupData?.antidelete;
-                        console.log(`[ANTIDELETE DEBUG] Group antidelete setting: ${isEnabled}`);
-                    } else {
-                        const settings = await getSettings();
-                        isEnabled = settings?.antidelete;
-                        console.log(`[ANTIDELETE DEBUG] Global antidelete setting: ${isEnabled}`);
-                    }
-                } catch (e) {
-                    console.error(`[ANTIDELETE DEBUG] Error checking settings: ${e?.message || e}`);
-                    isEnabled = false;
-                }
-
-                if (!isEnabled) {
-                    console.log(`[ANTIDELETE DEBUG] Antidelete disabled, skipping restore`);
-                    continue;
-                }
-
-                const targetId = protocolMsg?.key?.id || key.id;
-                const fallbackJid = key.remoteJid;
-
-                console.log(`[ANTIDELETE DEBUG] Looking for cached message. targetId=${targetId}, jid=${jid}, fallbackJid=${fallbackJid}`);
-
-                let cached = getCachedMessage(jid, targetId);
-                if (!cached) {
-                    console.log(`[ANTIDELETE DEBUG] Not found in primary jid, trying fallback...`);
-                }
-                // Some providers emit revoke events with remoteJid on wrapper key instead.
-                if (!cached && fallbackJid && fallbackJid !== jid) {
-                    cached = getCachedMessage(fallbackJid, targetId);
-                    if (cached) console.log(`[ANTIDELETE DEBUG] ✅ Found in fallback jid`);
-                }
-
-                if (!cached) {
-                    console.log(`[ANTIDELETE DEBUG] Message not in cache, cannot restore`);
-                    continue;
-                }
-
-                console.log(`[ANTIDELETE DEBUG] ✅ Found cached message, restoring...`);
-
-                // Extracts deterministic sender from cache
-                const sender = cached.key.participant || cached.key.remoteJid;
-
-                await sock.sendMessage(jid, {
-                    text: `⚠️ *DELETED MESSAGE DETECTED* ⚠️\n\n👤 *User:* @${sender.split('@')[0]}\n🕒 *Status:* Restored by TECHLORDS\n\n_Restoring content below..._`,
-                    mentions: [sender]
-                });
-
-                await sock.sendMessage(jid, { forward: cached });
-                removeCachedMessage(jid, targetId);
-                if (fallbackJid && fallbackJid !== jid) {
-                    removeCachedMessage(fallbackJid, targetId);
-                }
-            }
-        }
+        await handleRevokeUpdates(sock, update);
     });
 
     // ── 3. Group Participants (Welcome/Goodbye) ─────────────────────────────

@@ -9,6 +9,7 @@ const settingsSchema = new mongoose.Schema({
     reactEmoji: { type: String, default: '❤️' },
     chatbot: { type: Boolean, default: false },
     antidelete: { type: Boolean, default: false },
+    antideleteDest: { type: String, enum: ['chat', 'owner'], default: 'chat' },
     geminiApi: { type: String, default: '' },
     openaiApi: { type: String, default: '' },
 }, { strict: false });
