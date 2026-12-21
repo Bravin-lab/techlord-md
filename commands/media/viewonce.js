@@ -1,5 +1,5 @@
 // ─── commands/media/viewonce.js ─────────────────────────────────────────────
-import { downloadContentFromMessage } from '@whiskeysockets/baileys';
+import { downloadContentFromMessage, downloadMediaMessage } from '@whiskeysockets/baileys';
 import { getCachedMessage } from '../../lib/cache.js';
 
 function unwrapMessage(messageContent) {
@@ -56,8 +56,13 @@ async function streamToBuffer(stream) {
  *
  * WhatsApp strips the mediaKey from quoted view-once messages for web-class
  * companions (see https://github.com/WhiskeySockets/Baileys/issues/2930,
- * #3210, #2907). When the quote has no usable mediaKey, fall back to the
- * original cached message (stored when first received via cacheMessage()).
+ * #3210, #2907). When the quote has no usable mediaKey, fall back to:
+ *   1. The original cached message (stored when first received via cacheMessage())
+ *   2. downloadMediaMessage() with a re-upload request (may recover from server)
+ *
+ * If neither works, the only reliable fix is switching to an Android companion
+ * identity (Browsers.androidPhone('Chrome')) — WhatsApp only fans out view-once
+ * media keys to phone-class companions.
  */
 export async function viewOnceRevealCommand(sock, message) {
     const jid = message.key.remoteJid;
@@ -97,7 +102,7 @@ export async function viewOnceRevealCommand(sock, message) {
 
     if (!media.mediaKey) {
         return sock.sendMessage(jid, {
-            text: '❌ Unable to retrieve media key for this view-once media. The original message was not cached (try updating the bot or switching to an Android companion).',
+            text: '❌ Unable to retrieve media key for this view-once media. WhatsApp stripped the key from this message (server-side change for web companions).\n\n🔧 Fix: switch the bot companion to Android — set `browser: Browsers.androidPhone(\'Chrome\')` when creating the socket, re-pair, then try again.\n\nAlternatively, if you recently received this media before the WhatsApp update, it may still be in cache — try again after the bot restarts.',
         });
     }
 
@@ -122,8 +127,47 @@ export async function viewOnceRevealCommand(sock, message) {
         }, { quoted: message });
     } catch (err) {
         console.error('[VIEWONCE REVEAL ERROR]', err);
+
+        // If download failed and we have a URL/directPath, try downloadMediaMessage
+        // with a re-upload request as a last resort (may recover mediaKey from server)
+        if (media.url || media.directPath) {
+            try {
+                const fullMsg = {
+                    key: { remoteJid: jid, fromMe: false, id: contextInfo?.stanzaId || 'unknown' },
+                    message: { [type === 'image' ? 'imageMessage' : 'videoMessage']: media },
+                    messageTimestamp: Math.floor(Date.now() / 1000),
+                };
+                const retryStream = await downloadMediaMessage(fullMsg, type, {}, {
+                    logger: console,
+                    reuploadRequest: async (msg) => {
+                        if (typeof sock.updateMediaMessage === 'function') {
+                            return await sock.updateMediaMessage(msg);
+                        }
+                        throw new Error('No reupload method available on socket');
+                    },
+                });
+                const retryBuffer = await streamToBuffer(retryStream);
+
+                if (type === 'image') {
+                    await sock.sendMessage(jid, {
+                        image: retryBuffer,
+                        caption: '✅ View-once image revealed by .vv',
+                    }, { quoted: message });
+                    return;
+                }
+                await sock.sendMessage(jid, {
+                    video: retryBuffer,
+                    caption: '✅ View-once video revealed by .vv',
+                    mimetype: 'video/mp4',
+                }, { quoted: message });
+                return;
+            } catch (retryErr) {
+                console.error('[VIEWONCE RETRY ERROR]', retryErr);
+            }
+        }
+
         await sock.sendMessage(jid, {
-            text: `❌ Failed to reveal view-once media: ${err?.message || err}`,
+            text: `❌ Failed to reveal view-once media: ${err?.message || err}\n\n🔧 Fix: switch to Android companion — set \`browser: Browsers.androidPhone('Chrome')\` and re-pair.`,
         });
     }
 }
