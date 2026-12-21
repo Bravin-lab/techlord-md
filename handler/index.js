@@ -143,7 +143,7 @@ export async function handleMessage(sock, message) {
                 case 'calculate': await utility.calculateCommand(sock, message, args); break;
                 case 'time': await utility.timeCommand(sock, message, args); break;
                 case 'poll': await utility.pollCommand(sock, message, args); break;
-                case 'remind': await reminder.remindCommand(sock, message, args); break;
+                case 'remind': case 'reminder': await reminder.reminderCommand(sock, message, args); break;
 
                 // Dynamic plugin commands
                 default: {
