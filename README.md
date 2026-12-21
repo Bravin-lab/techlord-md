@@ -115,3 +115,22 @@ techlords-bot/
 | `.reel <fb|tiktok|ig> <url>` | Generic social downloader |
 
 More features coming soon — see `REQUIREMENTS.md` for the full roadmap.
+
+---
+
+## Deploying to an Ubuntu VPS
+
+```bash
+git clone https://github.com/Bravin-lab/techlord-md.git && cd techlord-md
+bash deploy/setup.sh          # node 20, ffmpeg, python3, npm deps
+nano .env                     # OWNER_NUMBER, MONGO_URI, API keys
+npm start                     # link WhatsApp once (QR or pairing code), then Ctrl+C
+bash deploy/install-service.sh  # run 24/7 via systemd
+journalctl -u techlords -f    # live logs
+```
+
+**MongoDB:** use a free MongoDB Atlas cluster (put its URI in `MONGO_URI`), or run a local one with Docker:
+`docker run -d --name mongo --restart unless-stopped -p 127.0.0.1:27017:27017 -v mongo_data:/data/db mongo:7`
+
+The bot makes outbound connections only, so no Nginx, open ports or SSL are needed.
+Back up `auth_info/` - it is your WhatsApp session.

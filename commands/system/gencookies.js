@@ -4,7 +4,6 @@
  * Owner-only command that uses Puppeteer to log in and extract cookies
  */
 
-import puppeteer from 'puppeteer';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -22,6 +21,14 @@ export default async function genCookiesCommand(sock, message, args) {
     if (!isOwner(sender)) {
         console.log('[GENCOOKIES] Not owner. Sender:', sender, 'Owner:', process.env.OWNER_NUMBER);
         return sock.sendMessage(jid, { text: '❌ Owner-only command.' });
+    }
+
+    // Puppeteer is optional (large Chromium download) - load only when this command runs.
+    let puppeteer;
+    try {
+        puppeteer = (await import('puppeteer')).default;
+    } catch {
+        return sock.sendMessage(jid, { text: '❌ Puppeteer is not installed on this server. Run: npm install puppeteer' });
     }
 
     const email = (process.env.YOUTUBE_EMAIL || '').trim();

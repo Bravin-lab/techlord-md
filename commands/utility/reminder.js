@@ -8,8 +8,16 @@ import moment from 'moment-timezone';
  * Initializes a cron job to check and send due reminders every minute.
  * @param {import('@whiskeysockets/baileys').WASocket} sock 
  */
+let currentSock = null;
+let cronStarted = false;
+
 export function initReminderCron(sock) {
+    currentSock = sock; // always point at the newest socket after a reconnect
+    if (cronStarted) return;
+    cronStarted = true;
     cron.schedule('* * * * *', async () => {
+        const sock = currentSock;
+        if (!sock) return;
         try {
             const now = new Date();
             const dueReminders = await Reminder.find({

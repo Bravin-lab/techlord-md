@@ -1,4 +1,7 @@
-.env.example
+node_modules/
 .env
 .env.local
 auth_info/
+cookies.txt
+temp_*.mp3
+*.log
