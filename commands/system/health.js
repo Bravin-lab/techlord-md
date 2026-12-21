@@ -44,7 +44,8 @@ export async function myIdCommand(sock, message) {
     await sock.sendMessage(jid, {
         text: `👤 *Your ID Info*\n\n` +
             `*JID:* \`${senderId}\`\n` +
-            `*Normalized:* \`${senderId.replace(/[^0-9]/g, '')}\`\n` +
+            `*Normalized:* \`${senderId.split('@')[0].split(':')[0].replace(/[^0-9]/g, '')}\`\n` +
+            (message.key.senderPn || message.key.participantPn ? `*Phone:* \`${message.key.senderPn || message.key.participantPn}\`\n` : '') +
             `*Role:* ${isBotOwner ? '👑 Owner' : '👥 User'}\n\n` +
             `_If you are not recognized as owner, add the Normalized ID to your .env OWNER_NUMBER._`
     });

@@ -21,6 +21,7 @@ import { getGroup } from './models/Group.js';
 import { cacheMessage, flushPending } from './lib/cache.js';
 import { handleRevokeUpdates } from './lib/antidelete.js';
 import { handleStatusAutoView } from './lib/statusAutoview.js';
+import { registerSelf, learnOwnerAlias } from './lib/security.js';
 import { initReminderCron } from './commands/utility/reminder.js';
 
 const AUTH_DIR = './auth_info';
@@ -133,6 +134,7 @@ async function startBot() {
                 `   Version : v${config.botVersion}\n` +
                 `   Prefix  : ${config.prefix}\n`);
 
+            registerSelf(sock.user); // the bot account itself counts as the owner
             await syncPresenceFromSettings();
 
             if (presenceSyncTimer) clearInterval(presenceSyncTimer);
@@ -149,6 +151,7 @@ async function startBot() {
         // Cache for anti-delete
         for (const msg of messages) {
             cacheMessage(msg);
+            learnOwnerAlias(sock, msg); // map the owner's LID <-> phone number
         }
 
         // Process commands only for notify
