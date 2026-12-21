@@ -1,98 +1,47 @@
 // ─── commands/system/menu.js ──────────────────────────────────────────────────
+import fs from 'fs';
 import config from '../../config.js';
+
+const SECTIONS = [
+    ['SYSTEM', [
+        'menu', 'help', 'start', 'ping', 'alive', 'owner', 'myid',
+        'mode <public|private>', 'online <on|off>', 'autoview <on|off>',
+        'autoview mode <silent|react>', 'autoview emoji <emoji>',
+        'plugins', 'reloadplugins',
+    ]],
+    ['GROUP PROTECTION', [
+        'antilink <on|off>', 'antispam <on|off>', 'antidelete <on|off|owner|chat|status>',
+        'welcome <on|off>', 'goodbye <on|off>',
+    ]],
+    ['ADMIN', ['kick', 'promote', 'demote', 'tagall', 'mute', 'unmute', 'warn', 'resetwarn']],
+    ['AI', ['ai <question>', 'summarize', 'translate <language> <text>', 'aiprovider <gemini|openai>']],
+    ['MEDIA', [
+        'play <song>', 'video <name>', 'fb <url>', 'tiktok <url>', 'ig <url>',
+        'reel <fb|tiktok|ig> <url>', 'img <search>', 'sticker', 'toimg', 'vv',
+        'say <text>', 'transcribe',
+    ]],
+    ['FUN', ['joke', 'quiz', 'fact', 'quote', 'truth', 'dare', 'roll']],
+    ['TOOLS', [
+        'weather <city>', 'time <zone>', 'calculate <sum>', 'poll <question|a|b>',
+        'remind <10m> <message>', 'echo <text>', 'gencookies',
+    ]],
+];
+
+function buildMenuText() {
+    const header = `*${config.botName}*  v${config.botVersion}\nPrefix: ${config.prefix}\nOwner: ${config.creator}`;
+    const body = SECTIONS
+        .map(([title, commands]) => `*${title}*\n${commands.map((c) => `  ${config.prefix}${c}`).join('\n')}`)
+        .join('\n\n');
+    return `${header}\n\n${body}`;
+}
 
 export default async function menuCommand(sock, message) {
     const jid = message.key.remoteJid;
+    const text = buildMenuText();
 
-    // 🎨 A futuristic, high-end dashboard design (Cyber-Oracle theme)
-    const text = `\`\`\`
-╭─〔 🌌 TECHLORD ELITE 〕─╮
-┃  Command Interface v${config.botVersion}  ┃
-╰━━━━━━━━━━━━━━━━━━━━━━╯
-\`\`\`
+    const content = fs.existsSync(config.startImagePath)
+        ? { image: fs.readFileSync(config.startImagePath), caption: text }
+        : { text };
 
-💡 *Prefix:* \` ${config.prefix} \` • *System:* Online
-🌐 *Managed by:* ${config.creator}
-
-───────────────────────
-👑 *CORE SYSTEM*
-───────────────────────
-│ ▻ ${config.prefix}mode <pub/priv>
-│ ▻ ${config.prefix}ping / .alive
-│ ▻ ${config.prefix}owner / .myid
-│ ▻ ${config.prefix}alwaysonline <on/off>
-│ ▻ ${config.prefix}online <on/off>
-│ ▻ ${config.prefix}autoview <on/off>
-│ ▻ ${config.prefix}autoview mode <silent|react>
-│ ▻ ${config.prefix}autoview emoji <emoji>
-│ ▻ ${config.prefix}status <on/off>
-│ ▻ ${config.prefix}plugins
-│ ▻ ${config.prefix}reloadplugins
-│ ▻ ${config.prefix}start / .menu / .help
-
-───────────────────────
-🛡️ *GROUP SHIELD*
-───────────────────────
-│ ▻ ${config.prefix}antilink <on/off>
-│ ▻ ${config.prefix}antispam <on/off>
-│ ▻ ${config.prefix}antidelete <on/off/owner/chat/status>
-│ ▻ ${config.prefix}welcome <on/off>
-│ ▻ ${config.prefix}goodbye <on/off>
-
-───────────────────────
-💎 *ADMIN PROTOCOLS*
-───────────────────────
-│ ▻ ${config.prefix}kick / .promote
-│ ▻ ${config.prefix}demote / .tagall / .agall
-│ ▻ ${config.prefix}warn / .resetwarn
-│ ▻ ${config.prefix}mute / .unmute
-
-───────────────────────
-🧠 *AI COGNITION*
-───────────────────────
-│ ▻ ${config.prefix}ai <query>
-│ ▻ ${config.prefix}chatbot <on/off>
-│ ▻ ${config.prefix}summarize / .translate
-│ ▻ ${config.prefix}aiprovider <gem/gpt>
-
-───────────────────────
-🎵 *MEDIA & DATA*
-───────────────────────
-│ ▻ ${config.prefix}play / .video
-│ ▻ ${config.prefix}fb / .facebook <url>
-│ ▻ ${config.prefix}tiktok <url>
-│ ▻ ${config.prefix}ig / .instagram <url>
-│ ▻ ${config.prefix}reel / .reels <fb|tiktok|ig> <url>
-│ ▻ ${config.prefix}img / .sticker / .s
-│ ▻ ${config.prefix}toimg / .vv / .viewonce
-│ ▻ ${config.prefix}say / .transcribe
-
-───────────────────────
-🕹️ *ENTERTAINMENT*
-───────────────────────
-│ ▻ ${config.prefix}joke / .quiz / .fact
-│ ▻ ${config.prefix}truth / .dare / .quote / .roll
-
-───────────────────────
-🛠️ *UTILITIES*
-───────────────────────
-│ ▻ ${config.prefix}weather / .time
-│ ▻ ${config.prefix}calculate / .poll
-│ ▻ ${config.prefix}reminder│ ▻ ${config.prefix}gencookies (owner)
-───────────────────────
-⚡ *System Status:* Responsive
-📊 *Powered by TechLords Network*
-───────────────────────`;
-
-    await sock.sendMessage(jid, {
-        text,
-        contextInfo: {
-            externalAdReply: {
-                title: `${config.botName} ELITE - Command Center`,
-                body: `v${config.botVersion} • Built for the elite.`,
-                thumbnailUrl: 'https://files.catbox.moe/rpfmbt.jpg', // Chrome-styled placeholder
-                sourceUrl: 'https://github.com/techlords'
-            }
-        }
-    }, { quoted: message });
+    await sock.sendMessage(jid, content, { quoted: message });
 }
