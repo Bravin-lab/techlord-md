@@ -1,5 +1,6 @@
 // ─── commands/media/viewonce.js ─────────────────────────────────────────────
 import { downloadContentFromMessage } from '@whiskeysockets/baileys';
+import { getCachedMessage } from '../../lib/cache.js';
 
 function unwrapMessage(messageContent) {
     let current = messageContent;
@@ -52,31 +53,61 @@ async function streamToBuffer(stream) {
 
 /**
  * Reveal view-once media by replying to it with .vv
+ *
+ * WhatsApp strips the mediaKey from quoted view-once messages for web-class
+ * companions (see https://github.com/WhiskeySockets/Baileys/issues/2930,
+ * #3210, #2907). When the quote has no usable mediaKey, fall back to the
+ * original cached message (stored when first received via cacheMessage()).
  */
 export async function viewOnceRevealCommand(sock, message) {
     const jid = message.key.remoteJid;
 
-    const quoted = message.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+    const extText = message.message?.extendedTextMessage;
+    const contextInfo = extText?.contextInfo;
+    const quoted = contextInfo?.quotedMessage;
+
     if (!quoted) {
         return sock.sendMessage(jid, {
             text: '⚠️ Reply to a view-once image/video with *.vv*',
         });
     }
 
-    const target = extractViewOnceMedia(quoted);
+    let target = extractViewOnceMedia(quoted);
+
+    // WhatsApp strips mediaKey from quoted view-once messages on web-class
+    // companions. Recover the original message from the cache if available.
+    if (!target?.media?.mediaKey && contextInfo?.stanzaId) {
+        const quotedJid = contextInfo.remoteJid || jid;
+        const original = await getCachedMessage(quotedJid, contextInfo.stanzaId);
+        if (original?.message) {
+            const recovered = extractViewOnceMedia(original.message);
+            if (recovered?.media?.mediaKey) {
+                target = recovered;
+            }
+        }
+    }
+
     if (!target) {
         return sock.sendMessage(jid, {
             text: '❌ No view-once image/video found in the replied message.',
         });
     }
 
+    const { media, type } = target;
+
+    if (!media.mediaKey) {
+        return sock.sendMessage(jid, {
+            text: '❌ Unable to retrieve media key for this view-once media. The original message was not cached (try updating the bot or switching to an Android companion).',
+        });
+    }
+
     try {
         await sock.sendMessage(jid, { text: '🔓 Revealing view-once media...' });
 
-        const stream = await downloadContentFromMessage(target.media, target.type);
+        const stream = await downloadContentFromMessage(media, type);
         const buffer = await streamToBuffer(stream);
 
-        if (target.type === 'image') {
+        if (type === 'image') {
             await sock.sendMessage(jid, {
                 image: buffer,
                 caption: '✅ View-once image revealed by .vv',
